@@ -18,6 +18,7 @@ import pandas as pd
 
 
 COST_PER_UNIT = 0.001    # 0.1% per unit of position change
+BORROW_RATE   = 0.0      # annual borrow cost on leveraged (>100%) portion; 0 = base case
 
 
 # ---------------------------------------------------------------------------
@@ -118,29 +119,39 @@ def period_stats(ret: pd.Series) -> dict:
 # ---------------------------------------------------------------------------
 
 def run_backtest(df: pd.DataFrame,
-                 is_end:    str = "2021-12-31",
-                 oos_start: str = "2022-01-01") -> dict:
+                 is_end:      str   = "2021-12-31",
+                 oos_start:   str   = "2022-01-01",
+                 borrow_rate: float = BORROW_RATE) -> dict:
     """
     Run the Supply Floor backtest and return a results dict.
 
     Parameters
     ----------
-    df        : DataFrame with columns: price, SPI (and pre-built signals)
-    is_end    : Last date of in-sample period
-    oos_start : First date of out-of-sample period
+    df           : DataFrame with columns: price, SPI (and pre-built signals)
+    is_end       : Last date of in-sample period
+    oos_start    : First date of out-of-sample period
+    borrow_rate  : Annual borrow cost on leveraged (>100%) portion.
+                   Applied daily to (position - 1.0) when position > 1.0.
+                   Default 0.0 (no borrow cost). Realistic range: 0.05–0.15.
+                   Note: crypto perp funding rates varied from ~0% in bear
+                   markets to 50%+ annualised during 2021 bull peak. A fixed
+                   rate is an approximation; true costs are regime-dependent.
 
     Returns
     -------
     dict with keys: df (with added position/return columns),
                     bh_is, str_is, bh_oos, str_oos, bh_full, str_full,
-                    n_rebalances, rebalance_dates
+                    n_rebalances, rebalance_dates, borrow_rate
     """
     df = apply_quarterly_rebalancing(df)
 
     df["daily_return"]    = df["price"].pct_change()
     df["position_change"] = df["position"].diff().abs().fillna(0)
     df["tx_cost"]         = df["position_change"] * COST_PER_UNIT
-    df["strategy_return"] = df["daily_return"] * df["position"] - df["tx_cost"]
+    # Borrow cost: applied only on the leveraged portion (position - 1.0), daily accrual
+    leverage              = (df["position"] - 1.0).clip(lower=0)
+    df["borrow_cost"]     = leverage * (borrow_rate / 365)
+    df["strategy_return"] = df["daily_return"] * df["position"] - df["tx_cost"] - df["borrow_cost"]
 
     df["bh_equity"]  = (1 + df["daily_return"]).cumprod()
     df["str_equity"] = (1 + df["strategy_return"]).cumprod()
@@ -158,6 +169,7 @@ def run_backtest(df: pd.DataFrame,
         str_full=period_stats(df["strategy_return"]),
         n_rebalances  =int(df["is_rebalance"].sum()),
         rebalance_dates=df[df["is_rebalance"]].index.tolist(),
+        borrow_rate=borrow_rate,
     )
 
 
@@ -200,3 +212,5 @@ def print_results(results,
     row("Calmar Ratio",     results["bh_full"]["calmar"], results["str_full"]["calmar"], "{:.2f}")
 
     print(f"\n  Total rebalances: {results['n_rebalances']}")
+    br = results.get('borrow_rate', 0)
+    print(f"  Borrow rate assumed: {br*100:.1f}% p.a. (on leveraged portion only)")
