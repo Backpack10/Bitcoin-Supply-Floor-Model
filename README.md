@@ -21,17 +21,18 @@ on-chain signals indicate price is trading near or below production cost.
 
 | Period | Buy & Hold | Strategy | Difference |
 |--------|-----------|---------|------------|
-| **In-sample** (2016–2021) | 11,053% | **12,478%** | +1,425pp |
-| **Out-of-sample** (2022–2026) | 55% | **69%** | +14pp |
-| **Full period** (2016–2026) | 17,155% | **21,199%** | +4,044pp |
-| Sharpe (full) | 1.11 | **1.14** | +0.03 |
+| **In-sample** (2016–2021) | 11,053% | **11,958%** | +905pp |
+| **Out-of-sample** (2022–2026) | 43% | **43%** | ~0pp |
+| **Full period** (2016–2026) | 15,895% | **17,193%** | +1,298pp |
+| Sharpe (full) | 1.09 | **1.10** | +0.01 |
 | Max Drawdown | -83.6% | **-83.6%** | 0pp |
-| Calmar Ratio | 205 | **253** | +48 |
+| Calmar Ratio | 190 | **206** | +16 |
 
-*Beats buy-and-hold across every sub-period. Same max drawdown — better risk-adjusted returns.*
+*Beats buy-and-hold over the full period and in-sample. OOS alpha is near-zero as of March 2026 — the last signal fired Sep 2023; gains from that signal have been eroded by the 2025–2026 drawdown.*
 
-> **Note (Mar 2026):** Three bugs were fixed after robustness validation. Performance
-> numbers are updated post-fix. See the Robustness section below for full details.
+> **Note (Mar 2026):** Three bugs were fixed during robustness validation (bfill look-ahead,
+> tied-value percentile, PU normalization). Numbers reflect post-fix code on current data
+> through March 31, 2026. See the Robustness section below for full details.
 
 ---
 
@@ -56,20 +57,25 @@ python src/live_monitor.py --update
 
 ---
 
-## Current Recommendation  *(as of Mar 2026)*
+## Current Recommendation  *(as of March 31, 2026)*
 
-```
-BTC Price:     ~$83,000
-SPI:           ~61st percentile
-PU Ratio:      ~59th percentile
-Price/Cost:    ~62nd percentile
-
-POSITION:      100%  (neutral — no supply floor signal)
-Next rebalance: March 31, 2026
+```bash
+python src/live_monitor.py   # run to see current signal
 ```
 
-Price would need to fall to approximately **$45,000–$50,000** for the
-110% overweight trigger to fire at the March rebalance.
+```
+BTC Price:      $67,681
+PU Ratio:       51,104    84.9th percentile
+Price/Cost:       3.09    61.5th percentile
+SPI composite:            73.2th percentile
+Zone:           NEUTRAL  (no overweight signal)
+
+POSITION:       100%
+Next rebalance: June 30, 2026  (91 days away)
+```
+
+Price would need to fall to approximately **$43,865** (−35%) for the
+110% overweight trigger to fire at the June rebalance.
 
 ---
 
@@ -290,7 +296,7 @@ After fixes: 10/10 freeze tests pass (SPI Δ = 0.0000 for all random dates).
 
 ### Parameter Sensitivity
 
-*Sensitivity tests run against pre-fix model_results.csv; relative differences between configs remain valid.*
+*Sensitivity tests run against data through Feb 4, 2026 (the state at time of robustness testing). Absolute return figures reflect that dataset; relative differences between configs remain valid.*
 
 | Config | Threshold | Position | Full Return | OOS Return | OOS Sharpe |
 |--------|-----------|----------|-------------|------------|------------|
