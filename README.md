@@ -327,11 +327,35 @@ After fixes: 10/10 freeze tests pass (SPI Δ = 0.0000 for all random dates).
 
 ### Monte Carlo Bootstrap (1,000 Simulations)
 
-- 70.9% of simulations: strategy beat buy-and-hold
-- MC median return: 17,810% vs actual 21,199%
-- 5th–95th percentile range: 562% to 575,221%
+**What this test is asking:** *"Did we get lucky, or does the model actually work?"*
 
-The wide range reflects Bitcoin's inherent volatility, not model instability. The 70.9% win rate confirms the strategy has positive expected alpha.
+A backtest always looks good in hindsight — you're fitting signals to history that already happened. The question is whether the alpha would survive if Bitcoin's daily returns had been shuffled into a different order. Maybe the model happened to be overweighted during a few lucky weeks and the rest is noise.
+
+**How it works:**
+1. Take the actual 10 years of Bitcoin daily returns
+2. Randomly scramble their order (sampling with replacement)
+3. Reconstruct a fake price series from the shuffled returns
+4. Recompute signals on the fake price series
+5. Run the full backtest
+6. Record whether the strategy beat buy-and-hold
+7. Repeat 1,000 times
+
+Each simulation is a "parallel universe" version of Bitcoin — same volatility, same average drift, but different sequence of good and bad days. If the model's edge disappears when you shuffle the returns, it was just luck. If it survives most shuffles, the signal is doing real work.
+
+**Results:**
+
+| Metric | Value |
+|--------|-------|
+| Simulations where strategy beat buy-and-hold | **709 / 1,000 (70.9%)** |
+| Median simulated return | 17,810% |
+| Actual return | 17,193% |
+| 5th–95th percentile range | 562% to 575,221% |
+
+**What 70.9% means:** In 7 out of 10 parallel universes, the model still beats buy-and-hold. That's not overwhelming — a coin flip would be 50% — but it's meaningfully above chance and suggests the signal is picking up a real pattern, not just fitting to a specific sequence of events.
+
+**Why the range is so wide (562% to 575,221%):** That's Bitcoin being Bitcoin. The shuffled simulations include some where the big bull runs happen early (giving massive compounding) and some where they happen late (smaller final number). The model's edge is relatively consistent across simulations; Bitcoin's own volatility creates most of the spread.
+
+The actual return (17,193%) sits roughly at the median of simulations — the model is performing about as expected, not benefiting from an unusually favorable sequence of returns.
 
 ### Worst-Case Entry Timing
 
@@ -350,6 +374,20 @@ Strategy beats buy-and-hold from every major historical entry point except the v
 - Some windows show positive IC (signal sign reversal), typically in momentum periods
 - Average remains negative and predictive; no sustained degradation detected
 
+### Borrow Cost Sensitivity
+
+The original backtest assumed zero borrow cost on the leveraged portion. This has been corrected — `run_backtest()` now accepts a `borrow_rate` parameter. The strategy is only overweighted **7.4% of the time at 10% above 100%**, so carry cost is minimal:
+
+| Annual Borrow Rate | Full Return | Alpha vs BH |
+|-------------------|-------------|-------------|
+| 0% (base) | 17,193% | +1,298pp |
+| 5% | 17,129% | +1,234pp |
+| 8% | 17,091% | +1,196pp |
+| 12% | 17,040% | +1,145pp |
+| 20% | 16,938% | +1,043pp |
+
+**Break-even borrow rate: ~105% annually.** Signals historically fire in bear/recovery markets when funding rates are lowest. See Section 10 of the paper for full analysis.
+
 ### Enhancements Tested and Rejected
 
 Two enhancements were tested against the original model and rejected:
@@ -362,7 +400,7 @@ Two enhancements were tested against the original model and rejected:
 ## Limitations & Risks
 
 1. **Backtest performance does not guarantee future returns.** Bitcoin has undergone two full halving cycles and multiple bear markets in this dataset. Future cycles may differ structurally.
-2. **Leverage risk**: positions above 100% require margin; slippage in leveraged instruments is not modeled.
+2. **Leverage risk**: positions above 100% require margin; slippage in leveraged instruments is not modeled. Borrow costs are modeled via the `borrow_rate` parameter but a fixed rate is an approximation — crypto funding can spike above 50% annualised during bull markets.
 3. **Maximum drawdown is unchanged.** Adding 10% overweight at supply floors does not reduce drawdown. −83% peak-to-trough periods still occur; portfolio-level sizing must address this separately.
 4. **Walk-forward win rate is 43% (3/7 windows).** Alpha is real but concentrated in a small number of signal episodes. In no-signal years the strategy is identical to buy-and-hold.
 5. **Short OOS period.** ~4 years with only 3 signal triggers. Statistical confidence is limited.
